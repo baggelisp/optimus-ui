@@ -104,12 +104,14 @@ function field(property) {
     return { name, text, node: property, isInjection: isInjectCall(property.initializer), isEmpty: !property.initializer };
 }
 
-/** Providers listed in `@Component`, by name */
+/** Providers listed in `@Component`, as written */
 function readProviders(componentDecorator) {
     const metadata = componentDecorator.expression.arguments[0];
     const providers = metadata.properties.find((p) => p.name?.getText() === 'providers')?.initializer;
 
-    return providers && ts.isArrayLiteralExpression(providers) ? providers.elements.filter(ts.isIdentifier).map((e) => e.text) : [];
+    if (!providers) return [];
+
+    return (ts.isArrayLiteralExpression(providers) ? [...providers.elements] : [providers]).map((e) => e.getText());
 }
 
 /**
@@ -178,18 +180,20 @@ export function extractDemoClass(content, { template = '', isAvailable = () => t
         ...otherMethods.map((m) => `    ${m.getText()}`)
     ];
     const body = sections.filter(Boolean).join('\n\n');
-    const providers = readProviders(componentDecoratorOf(component)).filter((name) => imports.has(name) && !isUnavailable(name));
+    const providers = readProviders(componentDecoratorOf(component));
 
-    // Resolve imports from the emitted code, so nothing unused is imported
-    const undeclared = undeclaredIdentifiers(`${declarations.join('\n')}\nclass Demo {\n${body}\n}`);
-    const usedNames = [...new Set([...undeclared, ...implemented, ...providers])];
+    // Resolve imports from the emitted code, so nothing unused is imported. The class has no name, as a name could hide an import.
+    const undeclared = undeclaredIdentifiers(`${declarations.join('\n')}\nexport default class {\n${body}\n}\n[${providers.join(', ')}];`);
+    const usedNames = [...new Set([...undeclared, ...implemented])];
 
     // Fail here instead of writing a demo that does not compile
     const parameters = (constructorNode?.parameters ?? []).map((p) => p.name.getText());
     const references = [ngOnInit, constructorBody, ...otherMethods, ...fields.map((f) => f.node)].filter(Boolean).flatMap((node) => [...thisReferences(node)]);
+    const classNames = sourceFile.statements.filter(ts.isClassDeclaration).map((s) => s.name?.text);
     const problems = [
         ...usedNames.filter((name) => unsupported.has(name)).map((name) => `the import of '${name}' is not a plain named import`),
         ...usedNames.filter(isUnavailable).map((name) => `'${name}' does not exist in the demo project`),
+        ...usedNames.filter((name) => classNames.includes(name)).map((name) => `the class '${name}' of the doc file is not copied`),
         ...[...new Set(references)].filter((name) => dropped.has(name)).map((name) => `'this.${name}' is used, but the demo does not have it`),
         ...parameters.filter((name) => undeclared.has(name)).map((name) => `the constructor reads '${name}' without 'this.'`)
     ];

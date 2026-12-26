@@ -171,6 +171,39 @@ import { AppConfigService } from '@/service/appconfigservice';`,
         assert.throws(() => extract('    constructor(private cd: ChangeDetectorRef) {\n        cd.markForCheck();\n    }'), /constructor reads 'cd' without 'this.'/);
     });
 
+    it('does not confuse an import called Demo with the class it analyzes', () => {
+        const members = `    select(demo: Demo) {
+        return demo.selector;
+    }`;
+        const imports = "import { Demo } from '@/domain/democode';";
+
+        assert.equal(extract(members, { imports }).imports.get('Demo'), '@/domain/democode');
+        assert.throws(() => extract(members, { imports, isAvailable: (path) => !path.startsWith('@/') }), /'Demo' does not exist in the demo project/);
+    });
+
+    it('fails when a provider cannot be copied', () => {
+        const options = {
+            imports: `import { Foo as Bar } from '@openng/optimus-ui/api';
+import { AppConfigService } from '@/service/appconfigservice';
+
+class LocalService {}
+`,
+            isAvailable: (path) => !path.startsWith('@/')
+        };
+
+        assert.throws(() => extract('', { ...options, providers: 'Bar' }), /import of 'Bar' is not a plain named import/);
+        assert.throws(() => extract('', { ...options, providers: 'AppConfigService' }), /'AppConfigService' does not exist in the demo project/);
+        assert.throws(() => extract('', { ...options, providers: 'LocalService' }), /the class 'LocalService' of the doc file is not copied/);
+        assert.throws(() => extract('', { ...options, providers: '{ provide: MessageService, useClass: LocalService }' }), /the class 'LocalService' of the doc file is not copied/);
+    });
+
+    it('copies providers that are not a plain name', () => {
+        const { imports, providers } = extract('', { imports: "const TOKEN = 'token';\n", providers: 'MessageService, { provide: TOKEN, useValue: 1 }' });
+
+        assert.deepEqual(providers, ['MessageService', '{ provide: TOKEN, useValue: 1 }']);
+        assert.deepEqual([...imports.keys()], ['MessageService']);
+    });
+
     it('keeps accessors, empty methods, async methods and implemented hooks', () => {
         const members = `    get size(): number {
         return 1;

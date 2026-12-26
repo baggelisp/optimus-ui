@@ -669,4 +669,7 @@ async function main() {
     if (errorCount > 0) process.exitCode = 1;
 }
 
-main().catch(console.error);
+main().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+});
