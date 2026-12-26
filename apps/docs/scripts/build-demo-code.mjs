@@ -490,7 +490,9 @@ function generateTypescript(componentName, template, fileContent, services) {
     if (!demoClass) throw new Error('No component class found');
 
     const { body, declarations, implemented, imports } = demoClass;
-    const providers = [...new Set([...services.filter((name) => imports.has(name)), ...demoClass.providers])];
+    // Listed providers stay as they are, since a `multi` provider can be there twice
+    const detectedProviders = new Set(services.filter((name) => imports.has(name) && !demoClass.providers.includes(name)));
+    const providers = [...detectedProviders, ...demoClass.providers];
     const importList = new ImportList();
 
     importList.add('@angular/core', 'Component');
@@ -644,6 +646,14 @@ async function main() {
         }
     }
 
+    // Keep the last complete file, as other scripts would read one with missing demos as valid
+    if (errorCount > 0) {
+        console.error(`\nBuild failed with ${errorCount} errors, ${OUTPUT_PATH} was not written`);
+        process.exitCode = 1;
+
+        return;
+    }
+
     // Generate output
     const output = {
         version: '1.0.0',
@@ -663,10 +673,7 @@ async function main() {
 
     console.log(`\nBuild complete!`);
     console.log(`  Processed: ${processedCount} demos`);
-    console.log(`  Errors: ${errorCount}`);
     console.log(`  Output: ${OUTPUT_PATH}`);
-
-    if (errorCount > 0) process.exitCode = 1;
 }
 
 main().catch((error) => {

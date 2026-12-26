@@ -204,6 +204,36 @@ class LocalService {}
         assert.deepEqual([...imports.keys()], ['MessageService']);
     });
 
+    it('puts injected parameters first and keeps the order of the other fields', () => {
+        const { body } = extract(`    token = MessageService;
+
+    service = inject(this.token);
+
+    constructor(private cd: ChangeDetectorRef) {
+        this.service.clear();
+        this.cd.markForCheck();
+    }`);
+
+        assert.deepEqual(body.split('\n').slice(0, 3), ['    private cd = inject(ChangeDetectorRef);', '    token = MessageService;', '    service = inject(this.token);']);
+    });
+
+    it('does not read a provider as a constructor parameter', () => {
+        const { providers } = extract(
+            `    constructor(private token: MessageService) {
+        this.token.clear();
+    }`,
+            { imports: "import { token } from '@openng/optimus-ui/api';", providers: 'token' }
+        );
+
+        assert.deepEqual(providers, ['token']);
+    });
+
+    it('keeps providers that are listed twice', () => {
+        const provider = "{ provide: 'token', useValue: 1, multi: true }";
+
+        assert.deepEqual(extract('', { providers: `${provider}, ${provider}` }).providers, [provider, provider]);
+    });
+
     it('keeps accessors, empty methods, async methods and implemented hooks', () => {
         const members = `    get size(): number {
         return 1;

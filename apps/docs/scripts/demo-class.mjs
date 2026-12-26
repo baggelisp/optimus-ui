@@ -174,7 +174,7 @@ export function extractDemoClass(content, { template = '', isAvailable = () => t
     // The hook has to be public, so only `async` is copied
     const isAsync = ngOnInit?.modifiers?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword);
     const sections = [
-        [...fields.filter((f) => f.isInjection), ...fields.filter((f) => !f.isInjection)].map((f) => `    ${f.text}`).join('\n'),
+        fields.map((f) => `    ${f.text}`).join('\n'),
         constructorBody && `    constructor() ${constructorBody.getText()}`,
         ngOnInit && `    ${isAsync ? 'async ' : ''}ngOnInit() ${ngOnInit.body.getText()}`,
         ...otherMethods.map((m) => `    ${m.getText()}`)
@@ -183,7 +183,9 @@ export function extractDemoClass(content, { template = '', isAvailable = () => t
     const providers = readProviders(componentDecoratorOf(component));
 
     // Resolve imports from the emitted code, so nothing unused is imported. The class has no name, as a name could hide an import.
-    const undeclared = undeclaredIdentifiers(`${declarations.join('\n')}\nexport default class {\n${body}\n}\n[${providers.join(', ')}];`);
+    const classCode = `${declarations.join('\n')}\nexport default class {\n${body}\n}`;
+    const undeclaredInClass = undeclaredIdentifiers(classCode);
+    const undeclared = undeclaredIdentifiers(`${classCode}\n[${providers.join(', ')}];`);
     const usedNames = [...new Set([...undeclared, ...implemented])];
 
     // Fail here instead of writing a demo that does not compile
@@ -195,7 +197,7 @@ export function extractDemoClass(content, { template = '', isAvailable = () => t
         ...usedNames.filter(isUnavailable).map((name) => `'${name}' does not exist in the demo project`),
         ...usedNames.filter((name) => classNames.includes(name)).map((name) => `the class '${name}' of the doc file is not copied`),
         ...[...new Set(references)].filter((name) => dropped.has(name)).map((name) => `'this.${name}' is used, but the demo does not have it`),
-        ...parameters.filter((name) => undeclared.has(name)).map((name) => `the constructor reads '${name}' without 'this.'`)
+        ...parameters.filter((name) => undeclaredInClass.has(name)).map((name) => `the constructor reads '${name}' without 'this.'`)
     ];
 
     if (problems.length > 0) throw new Error(`Cannot copy the class to a demo: ${problems.join('; ')}`);
